@@ -1,0 +1,100 @@
+%% ============================================================
+%%  HourlyUGC — Full Video Drive Flowchart
+%%  Roles: Creator, Editor (internal), Brand (paying customer)
+%%  Stack: Vue + Tailwind | Cloud Functions | Firestore | R2 + Stream
+%% ============================================================
+
+sequenceDiagram
+    participant Creator as 🎬 Creator
+    participant App as 🌐 hourlyugc.com (Vue)
+    participant CF as ⚡ Cloud Function
+    participant DB as 🗄️ Firestore
+    participant R2 as 📦 Cloudflare R2<br/>(Raw Video Storage)
+    participant Stream as ▶️ Cloudflare Stream<br/>(Video Player)
+    participant Editor as ✂️ Editor
+    participant Brand as 🏢 Brand
+
+    %% ─── PHASE 1: CREATOR UPLOADS ───
+    Note over Creator, R2: PHASE 1 — CREATOR UPLOADS A VIDEO
+
+    Creator->>App: Clicks "Upload Video"
+    App->>CF: "I need a secure upload link"
+    CF->>CF: Verify creator is logged in
+    CF->>R2: Create a temporary upload link
+    R2-->>CF: Here's the link (expires in 30 min)
+    CF-->>App: Return upload link + new video ID
+
+    App->>R2: Send video file DIRECTLY to R2
+    Note right of R2: File is stored exactly<br/>as uploaded — zero<br/>quality loss
+
+    R2-->>App: Upload complete!
+    App->>CF: "Upload finished, process it"
+
+    %% ─── PHASE 2: PREVIEW GETS CREATED ───
+    Note over CF, Stream: PHASE 2 — PREVIEW IS AUTO-GENERATED
+
+    CF->>DB: Save video info (creator, size, file path)
+    CF->>Stream: "Here's the raw video — make it watchable"
+    Stream->>Stream: Auto-creates 360p, 720p, 1080p versions
+    Stream-->>CF: Done! Here's the Stream Video ID
+    CF->>DB: Update video: status = "ready", save Stream ID
+
+    %% ─── PHASE 3: EDITOR REVIEWS ───
+    Note over Editor, Stream: PHASE 3 — EDITOR REVIEWS THE VIDEO
+
+    Editor->>App: Opens video dashboard
+    App->>DB: Get video list
+    DB-->>App: Return videos (with Stream IDs)
+    App->>Stream: Load video player
+    Stream-->>Editor: Plays instantly (adaptive quality)
+
+    alt Editor needs the raw file
+        Editor->>App: Clicks "Download Original"
+        App->>CF: Download request
+        CF->>DB: Check: Is this an Editor?
+        DB-->>CF: Yes — internal team
+        CF->>CF: Free download (no credits deducted)
+        CF->>R2: Create temporary download link
+        R2-->>CF: Here's the link (expires in 1 hour)
+        CF-->>App: Return download link
+        App-->>Editor: Download starts (original quality)
+    end
+
+    alt Editor re-uploads an edited version
+        Editor->>App: Uploads polished video
+        App->>R2: Direct upload (same flow as creator)
+        R2-->>App: Upload complete
+        App->>CF: Process edited version
+        CF->>Stream: Create new preview
+        CF->>DB: Link edited video to original
+    end
+
+    %% ─── PHASE 4: BRAND PREVIEWS ───
+    Note over Brand, Stream: PHASE 4 — BRAND WATCHES THE PREVIEW
+
+    Brand->>App: Opens their dashboard
+    App->>DB: Get videos assigned to this brand
+    DB-->>App: Return video list
+    App->>Stream: Load video player
+    Stream-->>Brand: Plays instantly (no download needed)
+
+    %% ─── PHASE 5: BRAND DOWNLOADS (CREDITS) ───
+    Note over Brand, R2: PHASE 5 — BRAND DOWNLOADS (CREDITS REQUIRED)
+
+    Brand->>App: Clicks "Download Original"
+    App->>CF: Download request (videoId + brandId)
+    CF->>DB: Check brand's credit balance
+
+    alt Has enough credits
+        CF->>DB: Deduct 1 credit
+        CF->>DB: Log transaction (videoId, date, cost)
+        CF->>R2: Create temporary download link (1 hour)
+        R2-->>CF: Here's the link
+        CF-->>App: Return download link
+        App-->>Brand: Download starts — original quality, $0 egress cost
+
+        Note right of Brand: Brand receives the<br/>EXACT file the creator<br/>uploaded. No compression.
+    else Not enough credits
+        CF-->>App: "Not enough credits"
+        App-->>Brand: Show "Top Up Credits" prompt
+    end

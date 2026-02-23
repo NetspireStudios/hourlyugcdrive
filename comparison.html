@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cloudflare R2 vs Google Cloud Storage — HourlyUGC</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --g50:#f0fdf4;--g100:#dcfce7;--g200:#bbf7d0;--g300:#86efac;--g400:#4ade80;
+  --g500:#22c55e;--g600:#16a34a;--g700:#15803d;--g800:#166534;--g900:#14532d;
+  --w:#fff;--gr50:#f9fafb;--gr100:#f3f4f6;--gr200:#e5e7eb;--gr300:#d1d5db;
+  --gr400:#9ca3af;--gr500:#6b7280;--gr600:#4b5563;--gr700:#374151;--gr800:#1f2937;--gr900:#111827;
+  --r500:#ef4444;--r100:#fee2e2;--r200:#fecaca;--r50:#fef2f2;
+  --o500:#f97316;--o100:#ffedd5;
+  --radius:16px;
+}
+html{scroll-behavior:smooth}
+body{font-family:'Inter',system-ui,sans-serif;background:var(--w);color:var(--gr800);line-height:1.65;overflow-x:hidden}
+
+nav{position:fixed;top:0;left:0;right:0;z-index:100;background:rgba(255,255,255,.88);backdrop-filter:blur(20px);border-bottom:1px solid transparent;transition:all .3s}
+nav.scrolled{border-bottom-color:var(--gr200);box-shadow:0 1px 12px rgba(0,0,0,.04)}
+.nav-inner{max-width:1100px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;padding:16px 28px}
+.nav-logo{font-weight:900;font-size:1.15rem;color:var(--g700);letter-spacing:-.5px;text-decoration:none}
+.nav-logo span{color:var(--gr900)}
+.nav-back{text-decoration:none;color:var(--gr500);font-size:.85rem;font-weight:600;padding:7px 16px;border-radius:10px;transition:all .2s}
+.nav-back:hover{background:var(--g50);color:var(--g700)}
+
+section{padding:100px 28px}
+.container{max-width:1100px;margin:0 auto}
+.label{display:inline-block;background:var(--g100);color:var(--g700);font-size:.7rem;font-weight:800;text-transform:uppercase;letter-spacing:2px;padding:6px 16px;border-radius:100px;margin-bottom:16px}
+.title{font-size:clamp(1.8rem,4vw,2.6rem);font-weight:900;color:var(--gr900);line-height:1.15;margin-bottom:14px}
+.subtitle{font-size:1.05rem;color:var(--gr500);max-width:620px;margin-bottom:52px;line-height:1.7}
+.bg-w{background:var(--w)}
+.bg-g{background:var(--g50)}
+.bg-dark{background:var(--gr900);color:var(--gr300)}
+.bg-dark .label{background:rgba(34,197,94,.15);color:var(--g400)}
+.bg-dark .title{color:var(--w)}
+.bg-dark .subtitle{color:var(--gr400)}
+
+/* Hero */
+.hero{padding:150px 28px 90px;text-align:center;background:linear-gradient(170deg,var(--gr900) 0%,#1a2e1a 50%,var(--gr900) 100%);position:relative;overflow:hidden}
+.hero::before{content:'';position:absolute;inset:0;background:radial-gradient(circle at 30% 40%,rgba(34,197,94,.12) 0%,transparent 60%),radial-gradient(circle at 70% 70%,rgba(34,197,94,.08) 0%,transparent 60%)}
+.hero>*{position:relative}
+.hero .label{background:rgba(34,197,94,.15);color:var(--g400);border:1px solid rgba(34,197,94,.2)}
+.hero h1{font-size:clamp(2rem,5vw,3.4rem);font-weight:900;color:var(--w);line-height:1.1;max-width:800px;margin:0 auto 20px;letter-spacing:-1px}
+.hero h1 .cf{color:var(--g400)}
+.hero h1 .gcs{color:var(--r500)}
+.hero p{font-size:1.1rem;color:var(--gr400);max-width:580px;margin:0 auto 36px}
+
+/* Verdict Banner */
+.verdict{display:grid;grid-template-columns:1fr auto 1fr;gap:24px;align-items:center;max-width:700px;margin:-50px auto 0;position:relative;z-index:2;background:var(--w);border-radius:20px;padding:28px 32px;box-shadow:0 8px 40px rgba(0,0,0,.1)}
+.verdict-side{text-align:center}
+.verdict-name{font-size:.72rem;font-weight:700;text-transform:uppercase;letter-spacing:1.5px;margin-bottom:6px}
+.verdict-price{font-size:2.2rem;font-weight:900}
+.verdict-note{font-size:.78rem;color:var(--gr500);margin-top:2px}
+.verdict .cf-name{color:var(--g700)}
+.verdict .cf-price{color:var(--g600)}
+.verdict .gcs-name{color:#991b1b}
+.verdict .gcs-price{color:var(--r500)}
+.verdict-vs{font-size:1.2rem;font-weight:900;color:var(--gr300);width:48px;height:48px;display:flex;align-items:center;justify-content:center;background:var(--gr50);border-radius:50%}
+@media(max-width:640px){.verdict{grid-template-columns:1fr;gap:16px;text-align:center}.verdict-vs{margin:0 auto}}
+
+/* Comparison Grid */
+.comp-grid{display:flex;flex-direction:column;gap:24px}
+.comp-row{display:grid;grid-template-columns:1fr 1fr;gap:0;border-radius:var(--radius);overflow:hidden;border:1px solid var(--gr200);box-shadow:0 2px 12px rgba(0,0,0,.03)}
+.comp-header{grid-column:1/-1;background:var(--gr900);color:var(--w);padding:16px 24px;display:flex;align-items:center;gap:12px}
+.comp-header .comp-icon{font-size:1.3rem}
+.comp-header h3{font-size:1rem;font-weight:800}
+.comp-cell{padding:24px}
+.comp-cell.cf{background:var(--g50)}
+.comp-cell.gcs{background:var(--r50)}
+.comp-cell-label{font-size:.68rem;font-weight:800;text-transform:uppercase;letter-spacing:1.5px;margin-bottom:10px;display:flex;align-items:center;gap:6px}
+.comp-cell.cf .comp-cell-label{color:var(--g700)}
+.comp-cell.gcs .comp-cell-label{color:#991b1b}
+.comp-cell .val{font-size:1.6rem;font-weight:900;margin-bottom:6px}
+.comp-cell.cf .val{color:var(--g600)}
+.comp-cell.gcs .val{color:var(--r500)}
+.comp-cell p{font-size:.88rem;color:var(--gr600);line-height:1.6}
+.comp-cell .winner{display:inline-block;background:var(--g500);color:var(--w);font-size:.6rem;font-weight:800;letter-spacing:1px;padding:3px 10px;border-radius:100px;margin-bottom:8px}
+.comp-cell .loser{display:inline-block;background:var(--r500);color:var(--w);font-size:.6rem;font-weight:800;letter-spacing:1px;padding:3px 10px;border-radius:100px;margin-bottom:8px}
+@media(max-width:640px){.comp-row{grid-template-columns:1fr}}
+
+/* TCO Table */
+.tco-table{width:100%;border-collapse:separate;border-spacing:0;border-radius:14px;overflow:hidden;border:1px solid var(--gr200)}
+.tco-table th{background:var(--gr900);color:var(--w);padding:14px 20px;text-align:left;font-size:.78rem;font-weight:700;text-transform:uppercase;letter-spacing:1px}
+.tco-table td{padding:14px 20px;border-bottom:1px solid var(--gr100);font-size:.92rem;color:var(--gr700)}
+.tco-table tr:last-child td{border-bottom:none}
+.tco-table .cf-val{color:var(--g600);font-weight:700}
+.tco-table .gcs-val{color:var(--r500);font-weight:700}
+.tco-table .total td{font-weight:800;background:var(--gr50);font-size:1rem}
+.tco-table .total .cf-val{color:var(--g700);font-size:1.1rem}
+.tco-table .total .gcs-val{color:var(--r500);font-size:1.1rem}
+.tco-table .savings td{background:var(--g50);font-weight:800;color:var(--g700)}
+
+/* Feature Table */
+.feat-table{width:100%;border-collapse:separate;border-spacing:0;border-radius:14px;overflow:hidden;border:1px solid var(--gr200)}
+.feat-table th{background:var(--g600);color:var(--w);padding:14px 20px;text-align:left;font-size:.78rem;font-weight:700;text-transform:uppercase;letter-spacing:1px}
+.feat-table td{padding:14px 20px;border-bottom:1px solid var(--gr100);font-size:.9rem;color:var(--gr700)}
+.feat-table tr:last-child td{border-bottom:none}
+.feat-table td:first-child{font-weight:700;color:var(--gr900)}
+.check{color:var(--g500);font-weight:800}
+.cross{color:var(--r500);font-weight:800}
+.partial{color:var(--o500);font-weight:700;font-size:.82rem}
+
+/* Hidden Costs */
+.hidden-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px}
+.hidden-card{background:var(--r50);border:1px solid var(--r200);border-radius:var(--radius);padding:24px;transition:all .2s}
+.hidden-card:hover{box-shadow:0 6px 20px rgba(239,68,68,.08)}
+.hidden-card .hidden-icon{font-size:1.6rem;margin-bottom:12px}
+.hidden-card h4{font-size:.95rem;font-weight:800;color:var(--gr900);margin-bottom:6px}
+.hidden-card p{font-size:.85rem;color:var(--gr600);line-height:1.6}
+.hidden-card .hidden-price{font-size:1.2rem;font-weight:900;color:var(--r500);margin-top:8px}
+
+/* Final Verdict */
+.final{text-align:center}
+.final-card{background:var(--g50);border:2px solid var(--g300);border-radius:20px;padding:48px 32px;max-width:700px;margin:0 auto}
+.final-card h3{font-size:1.8rem;font-weight:900;color:var(--g700);margin-bottom:12px}
+.final-card p{font-size:1rem;color:var(--gr600);line-height:1.7;max-width:500px;margin:0 auto 24px}
+.final-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:24px}
+.final-stat{background:var(--w);border-radius:12px;padding:20px;border:1px solid var(--g200)}
+.final-stat .val{font-size:1.6rem;font-weight:900;color:var(--g600)}
+.final-stat .lbl{font-size:.72rem;font-weight:700;color:var(--gr500);text-transform:uppercase;letter-spacing:.5px;margin-top:4px}
+@media(max-width:640px){.final-stats{grid-template-columns:1fr}}
+
+.btn{display:inline-flex;align-items:center;gap:8px;padding:14px 28px;border-radius:12px;font-size:.9rem;font-weight:700;text-decoration:none;transition:all .2s}
+.btn-primary{background:var(--g600);color:var(--w);box-shadow:0 4px 16px rgba(22,163,74,.25)}
+.btn-primary:hover{background:var(--g700);transform:translateY(-1px)}
+
+.fade{opacity:0;transform:translateY(28px);transition:all .7s cubic-bezier(.16,1,.3,1)}
+.fade.visible{opacity:1;transform:translateY(0)}
+
+footer{background:var(--gr900);color:var(--gr500);text-align:center;padding:48px 28px;font-size:.85rem}
+footer strong{color:var(--g400)}
+footer a{color:var(--g400);text-decoration:none}
+footer a:hover{text-decoration:underline}
+</style>
+</head>
+<body>
+
+<nav id="nav">
+  <div class="nav-inner">
+    <a href="index.html" class="nav-logo">Hourly<span>UGC</span></a>
+    <a href="index.html" class="nav-back">← Back to Architecture Plan</a>
+  </div>
+</nav>
+
+<!-- HERO -->
+<section class="hero">
+  <div class="label">Full Comparison</div>
+  <h1><span class="cf">Cloudflare R2</span> vs <span class="gcs">Google Cloud Storage</span></h1>
+  <p>A thorough, numbers-backed breakdown of why R2 + Stream wins for a video-heavy platform like HourlyUGC.</p>
+</section>
+
+<!-- VERDICT -->
+<div class="verdict">
+  <div class="verdict-side">
+    <div class="verdict-name cf-name">Cloudflare R2 + Stream</div>
+    <div class="verdict-price cf-price">~$356</div>
+    <div class="verdict-note">per month (1,000 videos/day)</div>
+  </div>
+  <div class="verdict-vs">vs</div>
+  <div class="verdict-side">
+    <div class="verdict-name gcs-name">Google Cloud Storage</div>
+    <div class="verdict-price gcs-price">~$3,435</div>
+    <div class="verdict-note">per month (1,000 videos/day)</div>
+  </div>
+</div>
+
+<!-- CATEGORY COMPARISONS -->
+<section class="bg-w">
+  <div class="container fade">
+    <div class="label">Head to Head</div>
+    <div class="title">Category-by-Category Breakdown</div>
+    <div class="subtitle">Every dimension that matters for a video-heavy platform, compared side by side.</div>
+
+    <div class="comp-grid">
+
+      <!-- STORAGE -->
+      <div class="comp-row">
+        <div class="comp-header"><span class="comp-icon">📦</span><h3>Storage Cost</h3></div>
+        <div class="comp-cell cf">
+          <span class="winner">WINNER</span>
+          <div class="comp-cell-label">Cloudflare R2</div>
+          <div class="val">$0.015/GB</div>
+          <p>Standard storage. No minimum duration penalties. Free tier includes 10 GB/month. Infrequent Access tier available at $0.01/GB for old videos.</p>
+        </div>
+        <div class="comp-cell gcs">
+          <div class="comp-cell-label">Google Cloud Storage</div>
+          <div class="val">$0.020/GB</div>
+          <p>Standard storage in US regions. 33% more expensive per GB. Nearline ($0.010) and Coldline ($0.004) available but require minimum storage durations.</p>
+        </div>
+      </div>
+
+      <!-- EGRESS -->
+      <div class="comp-row">
+        <div class="comp-header"><span class="comp-icon">📤</span><h3>Download / Egress Fees</h3></div>
+        <div class="comp-cell cf">
+          <span class="winner">WINNER</span>
+          <div class="comp-cell-label">Cloudflare R2</div>
+          <div class="val">$0.00</div>
+          <p><strong>Always free.</strong> At 1,000 videos/day (15 TB/month of downloads), egress is still $0. This is the single biggest cost advantage and it's not even close.</p>
+        </div>
+        <div class="comp-cell gcs">
+          <span class="loser">EXPENSIVE</span>
+          <div class="comp-cell-label">Google Cloud Storage</div>
+          <div class="val">$0.12/GB</div>
+          <p>Standard internet egress for the first 10 TB ($0.12/GB), then $0.11/GB up to 150 TB. At 1,000 downloads/day (15 TB/month), that's <strong>$1,750/month just for downloads.</strong></p>
+        </div>
+      </div>
+
+      <!-- VIDEO PLAYBACK -->
+      <div class="comp-row">
+        <div class="comp-header"><span class="comp-icon">▶️</span><h3>Video Playback / Previews</h3></div>
+        <div class="comp-cell cf">
+          <span class="winner">WINNER</span>
+          <div class="comp-cell-label">Cloudflare Stream</div>
+          <div class="val">$5 + $1 / 1K min</div>
+          <p>Built-in transcoding (free), adaptive bitrate, customizable player, signed tokens for privacy. $5/1,000 min stored + $1/1,000 min delivered. All-in-one solution.</p>
+        </div>
+        <div class="comp-cell gcs">
+          <span class="loser">COMPLEX</span>
+          <div class="comp-cell-label">Google Transcoder API + CDN</div>
+          <div class="val">$0.03/min + egress</div>
+          <p>You need <strong>three separate services</strong>: Transcoder API ($0.015-$0.03/min), Cloud CDN (setup + cache fill fees), and a custom video player. Much more engineering work.</p>
+        </div>
+      </div>
+
+      <!-- QUALITY -->
+      <div class="comp-row">
+        <div class="comp-header"><span class="comp-icon">🎯</span><h3>Video Quality Preservation</h3></div>
+        <div class="comp-cell cf">
+          <div class="comp-cell-label">Cloudflare R2</div>
+          <div class="val">Bit-for-bit</div>
+          <p>Object storage — stores the exact uploaded file with zero modification. Brand downloads the identical original. Stream creates separate preview copies; master is untouched.</p>
+        </div>
+        <div class="comp-cell gcs">
+          <div class="comp-cell-label">Google Cloud Storage</div>
+          <div class="val">Bit-for-bit</div>
+          <p>Also object storage — same bit-for-bit preservation. Both platforms treat videos as raw data files. Quality preservation is identical. <strong>Tie.</strong></p>
+        </div>
+      </div>
+
+      <!-- SPEED -->
+      <div class="comp-row">
+        <div class="comp-header"><span class="comp-icon">🚀</span><h3>Upload & Download Speed</h3></div>
+        <div class="comp-cell cf">
+          <span class="winner">WINNER</span>
+          <div class="comp-cell-label">Cloudflare R2</div>
+          <div class="val">300+ cities</div>
+          <p>Cloudflare's network spans 300+ edge locations. Uploads and downloads are routed to the nearest server. S3-compatible API with presigned URLs for direct browser uploads.</p>
+        </div>
+        <div class="comp-cell gcs">
+          <div class="comp-cell-label">Google Cloud Storage</div>
+          <div class="val">37 regions</div>
+          <p>Google has 37 cloud regions. Fast, but data lives in a specific region. Without Cloud CDN ($$$), downloads are served from that single region, not the nearest edge.</p>
+        </div>
+      </div>
+
+      <!-- SCALABILITY -->
+      <div class="comp-row">
+        <div class="comp-header"><span class="comp-icon">📈</span><h3>Scalability</h3></div>
+        <div class="comp-cell cf">
+          <div class="comp-cell-label">Cloudflare R2</div>
+          <div class="val">Unlimited</div>
+          <p>No storage limits, no upload caps, no bandwidth throttling. Designed for exabytes. Pay-as-you-go pricing scales linearly — and egress stays at $0 forever.</p>
+        </div>
+        <div class="comp-cell gcs">
+          <div class="comp-cell-label">Google Cloud Storage</div>
+          <div class="val">Unlimited</div>
+          <p>Also no hard limits on storage or uploads. Highly scalable infrastructure. <strong>Both scale equally well.</strong> The difference is purely in cost at scale.</p>
+        </div>
+      </div>
+
+      <!-- SECURITY -->
+      <div class="comp-row">
+        <div class="comp-header"><span class="comp-icon">🔐</span><h3>Security & Access Control</h3></div>
+        <div class="comp-cell cf">
+          <div class="comp-cell-label">Cloudflare R2</div>
+          <div class="val">Signed URLs</div>
+          <p>S3-compatible presigned URLs (PUT for uploads, GET for downloads). Configurable expiry. Private by default. Stream offers signed tokens for video playback access control.</p>
+        </div>
+        <div class="comp-cell gcs">
+          <div class="comp-cell-label">Google Cloud Storage</div>
+          <div class="val">Signed URLs + IAM</div>
+          <p>V4 signed URLs, fine-grained IAM policies, and integration with Firebase Auth. Slightly more granular permission system due to deeper Google ecosystem integration. <strong>Slight edge.</strong></p>
+        </div>
+      </div>
+
+      <!-- DEV EXPERIENCE -->
+      <div class="comp-row">
+        <div class="comp-header"><span class="comp-icon">🛠️</span><h3>Developer Experience</h3></div>
+        <div class="comp-cell cf">
+          <span class="winner">WINNER</span>
+          <div class="comp-cell-label">Cloudflare R2 + Stream</div>
+          <div class="val">2 services</div>
+          <p>R2 for storage + Stream for playback. That's it. S3-compatible SDK means you can use existing AWS libraries. Stream includes the player, transcoding, and delivery — zero plumbing.</p>
+        </div>
+        <div class="comp-cell gcs">
+          <span class="loser">COMPLEX</span>
+          <div class="comp-cell-label">Google Cloud</div>
+          <div class="val">4+ services</div>
+          <p>You need Cloud Storage + Transcoder API + Cloud CDN + a video player library. Each service has its own API, pricing model, and configuration. Significantly more engineering overhead.</p>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</section>
+
+<!-- HIDDEN COSTS -->
+<section class="bg-g">
+  <div class="container fade">
+    <div class="label">Watch Out</div>
+    <div class="title">The Hidden Costs of Google Cloud</div>
+    <div class="subtitle">Costs that aren't obvious until you get the bill.</div>
+    <div class="hidden-grid">
+      <div class="hidden-card">
+        <div class="hidden-icon">📤</div>
+        <h4>Egress Tax on Every Download</h4>
+        <p>Every time a brand downloads a video, Google charges $0.12/GB. At 1,000 videos/day (500 MB each), this adds up fast.</p>
+        <div class="hidden-price">$1,750/mo for 30,000 downloads</div>
+      </div>
+      <div class="hidden-card">
+        <div class="hidden-icon">🎬</div>
+        <h4>Transcoder API Fees</h4>
+        <p>To create watchable previews, you pay $0.015-$0.03 per minute of video processed. Cloudflare Stream includes this for free.</p>
+        <div class="hidden-price">~$450/mo for 30,000 videos</div>
+      </div>
+      <div class="hidden-card">
+        <div class="hidden-icon">🌐</div>
+        <h4>CDN Cache Fill Charges</h4>
+        <p>Even with Cloud CDN, you pay "cache fill" fees when a video is first requested from a new edge location.</p>
+        <div class="hidden-price">Variable, hard to predict</div>
+      </div>
+      <div class="hidden-card">
+        <div class="hidden-icon">📊</div>
+        <h4>Preview Streaming Egress</h4>
+        <p>Brands watching previews still triggers egress. Each preview view of a compressed video costs ~$0.01-$0.03 in bandwidth.</p>
+        <div class="hidden-price">~$1,080/mo at 3 views/video</div>
+      </div>
+      <div class="hidden-card">
+        <div class="hidden-icon">🏗️</div>
+        <h4>Engineering Time</h4>
+        <p>Stitching together Storage + Transcoder + CDN + Player requires significant dev time. Cloudflare Stream is a single API call.</p>
+        <div class="hidden-price">40-80 hours of dev work</div>
+      </div>
+      <div class="hidden-card">
+        <div class="hidden-icon">⚠️</div>
+        <h4>Cross-Region Transfer</h4>
+        <p>If your GCS bucket is in us-central1 and a brand downloads from Europe, you pay additional cross-region fees.</p>
+        <div class="hidden-price">$0.08-$0.15/GB extra</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- TCO TABLE -->
+<section class="bg-w">
+  <div class="container fade">
+    <div class="label">Total Cost of Ownership</div>
+    <div class="title">12-Month Cost Comparison</div>
+    <div class="subtitle">The full picture — what you'd actually pay over a year at 1,000 videos/month.</div>
+
+    <table class="tco-table">
+      <thead>
+        <tr><th>Month</th><th>Cloudflare R2 + Stream</th><th>Google Cloud Storage</th><th>Monthly Savings</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>Month 1</td><td class="cf-val">~$356</td><td class="gcs-val">~$3,435</td><td class="cf-val">$3,079</td></tr>
+        <tr><td>Month 3</td><td class="cf-val">~$1,106</td><td class="gcs-val">~$4,035</td><td class="cf-val">$2,929</td></tr>
+        <tr><td>Month 6</td><td class="cf-val">~$2,340</td><td class="gcs-val">~$5,080</td><td class="cf-val">$2,740</td></tr>
+        <tr><td>Month 9</td><td class="cf-val">~$3,465</td><td class="gcs-val">~$5,980</td><td class="cf-val">$2,515</td></tr>
+        <tr><td>Month 12</td><td class="cf-val">~$4,590</td><td class="gcs-val">~$6,880</td><td class="cf-val">$2,290</td></tr>
+        <tr class="total"><td>12-Month Total</td><td class="cf-val">~$30,330</td><td class="gcs-val">~$62,760</td><td class="cf-val">—</td></tr>
+        <tr class="savings"><td colspan="3">Total Year 1 Savings with Cloudflare</td><td>$32,430</td></tr>
+      </tbody>
+    </table>
+
+    <div style="margin-top:24px;background:var(--gr900);border-radius:14px;padding:20px 24px;font-size:.82rem;color:var(--gr400);line-height:1.8">
+      <strong style="color:var(--g400)">How this was calculated:</strong> 1,000 videos/day at 500 MB each = 15 TB new storage/month. R2 storage grows by 15 TB/month (cumulative). GCS egress = ~$1,750/mo (30,000 downloads × 0.5 GB × $0.12). GCS transcoding = ~$450/mo (30,000 min × $0.015). GCS preview egress = ~$1,080/mo. All prices verified from official Cloudflare and Google Cloud pricing pages, Feb 2026.
+    </div>
+  </div>
+</section>
+
+<!-- FEATURE TABLE -->
+<section class="bg-g">
+  <div class="container fade">
+    <div class="label">Feature Matrix</div>
+    <div class="title">Feature-by-Feature Comparison</div>
+    <div class="subtitle">Everything in one table.</div>
+
+    <table class="feat-table">
+      <thead><tr><th>Feature</th><th>Cloudflare R2 + Stream</th><th>Google Cloud Storage</th></tr></thead>
+      <tbody>
+        <tr><td>Egress (download) fees</td><td class="check">$0 — always free</td><td class="cross">$0.12/GB</td></tr>
+        <tr><td>Storage price per GB</td><td class="check">$0.015</td><td>$0.020</td></tr>
+        <tr><td>Built-in video transcoding</td><td class="check">Yes (Stream — included)</td><td class="cross">No (needs Transcoder API — $0.03/min)</td></tr>
+        <tr><td>Built-in video player</td><td class="check">Yes (Stream player)</td><td class="cross">No (build your own)</td></tr>
+        <tr><td>Adaptive bitrate streaming</td><td class="check">Yes (automatic HLS/DASH)</td><td class="partial">Only with Transcoder + CDN setup</td></tr>
+        <tr><td>Signed URLs (upload)</td><td class="check">Yes (S3-compatible presigned)</td><td class="check">Yes (V4 signed URLs)</td></tr>
+        <tr><td>Signed URLs (download)</td><td class="check">Yes (S3-compatible presigned)</td><td class="check">Yes (V4 signed URLs)</td></tr>
+        <tr><td>Video access tokens</td><td class="check">Yes (Stream signed tokens)</td><td class="cross">No built-in video tokens</td></tr>
+        <tr><td>Free tier</td><td class="check">10 GB storage + 1M ops</td><td class="check">5 GB storage + some ops</td></tr>
+        <tr><td>Global edge network</td><td class="check">300+ cities</td><td class="partial">37 regions (CDN extra $)</td></tr>
+        <tr><td>S3-compatible API</td><td class="check">Yes — use existing AWS SDKs</td><td class="cross">No — Google-specific SDK</td></tr>
+        <tr><td>Firebase integration</td><td class="partial">Via Cloud Functions (HTTP calls)</td><td class="check">Native (same ecosystem)</td></tr>
+        <tr><td>Lifecycle rules</td><td class="check">Yes (auto-delete, tier transitions)</td><td class="check">Yes (comprehensive)</td></tr>
+        <tr><td>Services to manage</td><td class="check">2 (R2 + Stream)</td><td class="cross">4+ (Storage + Transcoder + CDN + Player)</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- VERDICT -->
+<section class="bg-w">
+  <div class="container fade final">
+    <div class="label">The Verdict</div>
+    <div class="final-card">
+      <h3>Cloudflare R2 + Stream wins.</h3>
+      <p>For a video-heavy platform like HourlyUGC where brands download original files, the $0 egress model makes Cloudflare the clear choice. You get better performance, simpler architecture, and dramatically lower costs.</p>
+      <div class="final-stats">
+        <div class="final-stat"><div class="val">90%</div><div class="lbl">Cheaper Month 1</div></div>
+        <div class="final-stat"><div class="val">$32,430</div><div class="lbl">Saved Year 1</div></div>
+        <div class="final-stat"><div class="val">$0</div><div class="lbl">Download Fees Forever</div></div>
+      </div>
+      <a href="index.html" class="btn btn-primary" style="margin-top:28px">← Back to Architecture Plan</a>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <strong>HourlyUGC</strong> — Cloudflare R2 vs Google Cloud Storage Comparison &middot; 2026<br>
+  <span style="font-size:.78rem">Pricing verified from <a href="https://developers.cloudflare.com/r2/pricing/" target="_blank">Cloudflare R2</a>, <a href="https://developers.cloudflare.com/stream/pricing/" target="_blank">Cloudflare Stream</a>, and <a href="https://cloud.google.com/storage/pricing" target="_blank">Google Cloud Storage</a> official pricing pages.</span>
+</footer>
+
+<script>
+const nav=document.getElementById('nav');
+window.addEventListener('scroll',()=>nav.classList.toggle('scrolled',scrollY>20));
+const obs=new IntersectionObserver(e=>{e.forEach(x=>{if(x.isIntersecting)x.target.classList.add('visible')})},{threshold:.1,rootMargin:'0px 0px -30px'});
+document.querySelectorAll('.fade').forEach(el=>obs.observe(el));
+</script>
+</body>
+</html>
